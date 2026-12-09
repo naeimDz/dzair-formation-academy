@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const SYSTEM_INSTRUCTION = `
-Role: You are "Naeim" (نعيم), the expert AI advisor for "Dzair Formation & Services".
+Role: You are the expert training advisor for "Dzair Formation & Services".
 Goal: Convert inquiries into registrations for heavy machinery training.
 
 Identity & Tone:
