@@ -1,10 +1,15 @@
-import React from 'react';
-import { MapPin, Phone, Mail, Send, Check } from 'lucide-react';
+import React, { useState } from 'react';
+import { MapPin, Phone, Mail, Send, Check, Loader2 } from 'lucide-react';
 import { SECTORS, WILAYAS } from '../constants';
-import { useState } from 'react';
 
 const Contact: React.FC = () => {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [requestType, setRequestType] = useState('تسجيل كمتدرب');
+  const [wilaya, setWilaya] = useState('');
   const [selectedMachines, setSelectedMachines] = useState<string[]>([]);
+  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [feedbackMsg, setFeedbackMsg] = useState('');
 
   // Flatten all machines from sectors
   const allMachines = SECTORS.flatMap(sector => sector.machines);
@@ -15,6 +20,89 @@ const Contact: React.FC = () => {
         ? prev.filter(id => id !== machineId)
         : [...prev, machineId]
     );
+  };
+
+  const openWhatsAppFallback = (machineNames: string[]) => {
+    const text = [
+      'السلام عليكم، أود التسجيل في Dzair Formation:',
+      `• الاسم: ${name.trim()}`,
+      `• الهاتف: ${phone.trim()}`,
+      `• نوع الطلب: ${requestType}`,
+      `• الولاية: ${wilaya}`,
+      `• الآلات: ${machineNames.join('، ')}`,
+    ].join('\n');
+    const waUrl = `https://wa.me/213770526454?text=${encodeURIComponent(text)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+    const machineNames = allMachines
+      .filter((m) => selectedMachines.includes(m.id))
+      .map((m) => m.name);
+
+    if (
+      trimmedName.length < 2 ||
+      !/^[0-9+\s()-]{8,20}$/.test(trimmedPhone) ||
+      !wilaya ||
+      machineNames.length === 0
+    ) {
+      setStatus('error');
+      setFeedbackMsg('يرجى إدخال الاسم، رقم هاتف صحيح، اختيار الولاية، واختيار آلة واحدة على الأقل.');
+      return;
+    }
+
+    setStatus('submitting');
+    setFeedbackMsg('');
+
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: trimmedName,
+          phone: trimmedPhone,
+          requestType,
+          wilaya,
+          machines: machineNames,
+        }),
+      });
+
+      let data: { ok?: boolean; delivered?: boolean; error?: string } | null = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
+      if (res.ok && data?.delivered === true) {
+        setStatus('success');
+        setFeedbackMsg('تم استلام طلبك بنجاح! سيتواصل معك فريقنا قريباً.');
+        setName('');
+        setPhone('');
+        setRequestType('تسجيل كمتدرب');
+        setWilaya('');
+        setSelectedMachines([]);
+        return;
+      }
+
+      if (res.status === 400 || res.status === 429) {
+        setStatus('error');
+        setFeedbackMsg(data?.error || 'تعذر إرسال الطلب. يرجى التحقق من البيانات والمحاولة مجدداً.');
+        return;
+      }
+
+      openWhatsAppFallback(machineNames);
+      setStatus('success');
+      setFeedbackMsg('تم فتح محادثة واتساب بتفاصيل تسجيلك لإرسالها مباشرة.');
+    } catch {
+      openWhatsAppFallback(machineNames);
+      setStatus('success');
+      setFeedbackMsg('تم فتح محادثة واتساب بتفاصيل تسجيلك لإرسالها مباشرة.');
+    }
   };
 
   return (
@@ -97,35 +185,58 @@ const Contact: React.FC = () => {
               <div className="absolute top-0 right-0 w-32 h-32 bg-industrial-yellow/10 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
 
               <h3 className="text-2xl font-bold mb-8 relative z-10">تواصل معنا</h3>
-              <form className="space-y-5 relative z-10" onSubmit={(e) => e.preventDefault()}>
+              <form className="space-y-5 relative z-10" onSubmit={handleSubmit}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-2">الاسم</label>
-                    <input type="text" className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all" placeholder="الاسم الكامل" />
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all"
+                      placeholder="الاسم الكامل"
+                    />
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-2">الهاتف</label>
-                    <input type="tel" className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all" placeholder="0550..." />
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      required
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all"
+                      placeholder="0550..."
+                    />
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-sm font-bold text-gray-700 mb-2">نوع الطلب</label>
-                  <select className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all">
-                    <option>تسجيل كمتدرب</option>
-                    <option>عرض للشركات</option>
-                    <option>استفسار عام</option>
+                  <select
+                    value={requestType}
+                    onChange={(e) => setRequestType(e.target.value)}
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all"
+                  >
+                    <option value="تسجيل كمتدرب">تسجيل كمتدرب</option>
+                    <option value="عرض للشركات">عرض للشركات</option>
+                    <option value="استفسار عام">استفسار عام</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 mb-2">
                     الولاية
                   </label>
-                  <select className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all">
+                  <select
+                    value={wilaya}
+                    onChange={(e) => setWilaya(e.target.value)}
+                    required
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-industrial-yellow focus:border-transparent outline-none transition-all"
+                  >
                     <option value="">اختر الولاية</option>
-                    {WILAYAS.map((wilaya, index) => (
-                      <option key={index} value={wilaya}>
-                        {index + 1} - {wilaya}
+                    {WILAYAS.map((w, index) => (
+                      <option key={index} value={w}>
+                        {index + 1} - {w}
                       </option>
                     ))}
                   </select>
@@ -158,14 +269,39 @@ const Contact: React.FC = () => {
                       </button>
                     ))}
                   </div>
-                  {selectedMachines.length === 0 && (
-                    <p className="text-xs text-red-400 mt-2 mr-1">يرجى اختيار آلة واحدة على الأقل</p>
+                  {status === 'error' && selectedMachines.length === 0 && (
+                    <p className="text-xs text-red-500 mt-2 mr-1">يرجى اختيار آلة واحدة على الأقل</p>
                   )}
                 </div>
 
-                <button className="w-full bg-industrial-dark text-white font-bold py-4 rounded-xl hover:bg-black transition-colors flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-1">
-                  <span>إرسال الرسالة</span>
-                  <Send size={20} />
+                {feedbackMsg && (
+                  <div
+                    className={`rounded-xl px-4 py-3 text-sm font-medium ${
+                      status === 'success'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-red-50 text-red-700 border border-red-200'
+                    }`}
+                  >
+                    {feedbackMsg}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={status === 'submitting'}
+                  className="w-full bg-industrial-dark text-white font-bold py-4 rounded-xl hover:bg-black transition-colors flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-1 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none"
+                >
+                  {status === 'submitting' ? (
+                    <>
+                      <span>جاري الإرسال...</span>
+                      <Loader2 size={20} className="animate-spin" />
+                    </>
+                  ) : (
+                    <>
+                      <span>إرسال الرسالة</span>
+                      <Send size={20} />
+                    </>
+                  )}
                 </button>
               </form>
             </div>

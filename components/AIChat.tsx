@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useChat } from '../hooks/useChat';
-import { MessageCircle, X, Send, Loader2, Bot, Sparkles, ChevronLeft } from 'lucide-react';
+import { MessageCircle, X, Send, Loader2, Bot } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 
 // 1. تعريف الأسئلة خارج المكون (Performance Optimization)
@@ -21,13 +21,6 @@ const AIChat: React.FC = () => {
             setTimeout(() => inputRef.current?.focus(), 100);
         }
     }, [isOpen]);
-
-    // دالة لإرسال السؤال الجاهز مباشرة
-    const handleChipClick = (text: string) => {
-        setInput(text);
-        // نستخدم setTimeout لضمان تحديث الحالة قبل الإرسال
-        setTimeout(() => sendMessage(), 0);
-    };
 
     return (
         <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end font-sans" dir="rtl">
@@ -61,8 +54,8 @@ const AIChat: React.FC = () => {
                             </div>
                         )}
 
-                        {messages.map((msg, idx) => (
-                            <div key={idx} className={`flex w-full ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}>
+                        {messages.map((msg) => (
+                            <div key={msg.id} className={`flex w-full ${msg.role === 'user' ? 'justify-start' : 'justify-end'}`}>
                                 <div className={`max-w-[85%] p-3.5 rounded-2xl text-sm leading-relaxed shadow-sm ${msg.role === 'user'
                                     ? 'bg-slate-700 text-white rounded-br-none mr-auto'
                                     : 'bg-yellow-500/10 border border-yellow-500/20 text-gray-100 rounded-bl-none ml-auto'
@@ -95,7 +88,7 @@ const AIChat: React.FC = () => {
                                 {QUICK_ACTIONS.map((action, idx) => (
                                     <button
                                         key={idx}
-                                        onClick={() => handleChipClick(action.text)}
+                                        onClick={() => sendMessage(action.text)}
                                         className="whitespace-nowrap px-3 py-1.5 bg-slate-700 hover:bg-yellow-500 hover:text-slate-900 text-slate-300 text-xs  border border-slate-600 transition-all duration-200 active:scale-95 flex-shrink-0"
                                     >
                                         {action.label}

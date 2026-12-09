@@ -26,13 +26,14 @@ export const useChat = () => {
 
     const toggleChat = () => setIsOpen(!isOpen);
 
-    const sendMessage = async () => {
-        if (!input.trim()) return;
+    const sendMessage = async (overrideText?: string) => {
+        const textToSend = (overrideText ?? input).trim();
+        if (!textToSend || isLoading) return;
 
         const userMsg: Message = {
             id: Date.now().toString(),
             role: 'user',
-            text: input,
+            text: textToSend,
             timestamp: new Date()
         };
 
@@ -43,11 +44,7 @@ export const useChat = () => {
 
         try {
             // Prepare history for the service (excluding the new message as it's passed separately)
-            // Note: The service now handles session history internally, but we pass the context for the first init if needed
-            // or we could just pass the full history if we were stateless.
-            // Given the refactor, we just need to pass the history structure expected by the service.
-            // Filter out the initial welcome message (or any leading model messages)
-            // The API requires the first message to be from the 'user'
+            // Filter out leading model messages since Gemini startChat requires first history entry from 'user'
             const history = messages
                 .filter((_, index) => index > 0 || messages[0].role === 'user')
                 .map(m => ({
@@ -55,7 +52,7 @@ export const useChat = () => {
                     parts: [{ text: m.text }]
                 }));
 
-            const responseText = await sendMessageToGemini(history, userMsg.text);
+            const responseText = await sendMessageToGemini(history, textToSend);
 
             const modelMsg: Message = {
                 id: (Date.now() + 1).toString(),
@@ -67,7 +64,13 @@ export const useChat = () => {
             setMessages(prev => [...prev, modelMsg]);
         } catch (error) {
             console.error("Chat Error:", error);
-            // Optionally add an error message to the chat
+            const fallbackMsg: Message = {
+                id: (Date.now() + 1).toString(),
+                role: 'model',
+                text: 'عذراً، تعذر إرسال الرسالة حالياً. يمكنك التواصل معنا مباشرة على 0770526454.',
+                timestamp: new Date()
+            };
+            setMessages(prev => [...prev, fallbackMsg]);
         } finally {
             setIsLoading(false);
         }
