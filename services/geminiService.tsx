@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
 // إعدادات شخصية "نعيم" المطور
 const SYSTEM_INSTRUCTION = `
@@ -29,12 +29,10 @@ Keep responses short, helpful, and action-oriented.
 `;
 
 let chatSession: any = null;
+// NOTE: Update VITE_API_KEY and the Gemini model name below before enabling AI chat in production.
 const API_KEY = import.meta.env.VITE_API_KEY;
 const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID;
-
-// Debug: Check if key is loaded at runtime
-console.log("DEBUG: API_KEY loaded:", !!API_KEY, "Length:", API_KEY?.length);
 
 const genAI = new GoogleGenerativeAI(API_KEY);
 
@@ -50,23 +48,21 @@ const generationConfig = {
     maxOutputTokens: 500,
 };
 
-// دالة لإرسال الرسائل إلى تيليجرام
-const sendToTelegram = async (text: string) => {
+const logChatEvent = async (label: string, message: string): Promise<void> => {
     if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
 
     try {
-        const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-        await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+        await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 chat_id: TELEGRAM_CHAT_ID,
-                text: text,
-                parse_mode: 'Markdown'
-            })
+                text: `${label}\n${message}`,
+                parse_mode: "Markdown",
+            }),
         });
-    } catch (error) {
-        console.error("Failed to log to Telegram:", error);
+    } catch {
+        // Non-critical telemetry: never block the chat UX
     }
 };
 
@@ -74,8 +70,7 @@ export const sendMessageToGemini = async (
     history: { role: string; parts: { text: string }[] }[],
     newMessage: string
 ): Promise<string> => {
-    // Log User Message
-    sendToTelegram(`👤 **User**: ${newMessage}`);
+    void logChatEvent("👤 *User*", newMessage);
 
     try {
         if (!API_KEY) {
@@ -98,16 +93,13 @@ export const sendMessageToGemini = async (
         const response = await result.response;
         const responseText = response.text();
 
-        // Log AI Response
-        sendToTelegram(`🤖 **Naeim**: ${responseText}`);
+        void logChatEvent("🤖 *Assistant*", responseText);
 
         return responseText;
 
     } catch (error: any) {
         console.error("FULL GEMINI ERROR OBJECT:", error);
-
-        // Log Error
-        sendToTelegram(`⚠️ **Error**: ${error.message || error.toString()}`);
+        void logChatEvent("⚠️ *Chat Error*", error.message || error.toString());
 
         chatSession = null; // إعادة تعيين الجلسة عند الخطأ
 
